@@ -146,7 +146,7 @@ Open it from one of three places:
 - The panels, rings, answers under the pointer and shortcuts work as in a match. The window draws a plain table with the cards where Hearthstone usually puts them. You cannot play cards in it.
 - **What is saved.** Only flags, marked as coming from a rehearsal. Changed settings are forgotten when the window closes, and the game does not count again in your statistics.
 - **What it cannot show.** Whether the rings sit exactly on Hearthstone's own cards, and whether the game stays smooth. Only a real match can tell.
-- **Which games.** Hearthstone keeps the logs of its last few sessions. *Rehearse* stays grey for older matches.
+- **Which games.** Hearthstone deletes its logs after a few sessions, so MechaBob keeps a [copy](#recording-and-files) of each game. *Rehearse* stays grey for matches older than their first copy.
 
 ## Updating
 
@@ -247,6 +247,8 @@ A checklist of nine things that only a real game can show, such as whether the r
 - A quick answer in line with MechaBob stays away longer each time, from one day up to ten weeks. A miss comes back the next day.
 - An upgrade that MechaBob would not make still counts as good when many players who finish well have that Tier by then.
 - *I still prefer mine* retires a question for good, because MechaBob can be wrong.
+
+*Your questions by move* shows for each kind of move how many questions you know, are learning or have not seen.
 
 Drills measure how often you agree with MechaBob, which is not the same as playing well.
 
@@ -412,7 +414,7 @@ Buffs that last for one fight and hidden effects can distort these sums.
 - It is tested only on games later than the ones it learned from. It shows up after 60 such rounds, and only if it beats your plain win rate.
 - It can then shift moves that are within one point of the best by at most 0.45 points. Passes are left alone.
 - Replays never use it, because it would already know the result.
-- It is trained on your computer and stays there. **Reload history** under **Data** trains it again.
+- It is trained on your computer and stays there. **Reload matches** under **Data** trains it again.
 
 ## Public statistics
 
@@ -432,13 +434,20 @@ Buffs that last for one fight and hidden effects can distort these sums.
 
 ## Recording and files
 
-MechaBob records while the tracker runs. Every two minutes it also looks through the logs Hearthstone still keeps and adds complete games it missed. Lost or overwritten logs leave gaps. **Import logs** under **Data** does the same at once and fills in details in older recordings.
+MechaBob records while the tracker runs. Every two minutes it also looks through the logs Hearthstone still keeps and adds complete games it missed. Lost or overwritten logs leave gaps. **Import earlier games** under **Data** does the same at once and fills in details in older recordings.
+
+**Copies of game logs.** For rehearsals, MechaBob also keeps a compressed copy of each game log, about 3 MB per game and 60 games at most. The oldest go first.
+
+- A copy is made once Hearthstone has not written to the log for two minutes.
+- Copies hold the names of the other players, as the logs do. They stay on your computer.
+- Switch them off with *Keep a copy of each game for rehearsals* under **Data**. *Delete the copies* then removes those you have. Your matches and replays stay.
 
 Everything is in `%LOCALAPPDATA%\BobAI`, a name kept from before the rename so that nothing has to move. The overlay's settings are in `overlay-rust.json`, the rest is in the `cache` folder:
 
 | File | Contents |
 | --- | --- |
 | `matches.sqlite3` | Your games: results, positions, decisions, advice and fights |
+| `games` | Compressed copies of game logs |
 | `notes.json`, `drills.json` | Your notes and drill results |
 | `flags.json` | Flagged moves and the first games checklist |
 | `session.json`, `pinned-build.txt`, `link.json` | Session recap, pinned build and Duos Link code |
@@ -446,7 +455,7 @@ Everything is in `%LOCALAPPDATA%\BobAI`, a name kept from before the rename so t
 | `full-cards` | Downloaded card pictures |
 | `validation.json`, `combat-review.json`, `insights.json` | Results of the checks |
 
-The game database holds no raw log lines and no player names. To move to another computer, copy the folder while MechaBob is closed.
+The game database holds no raw log lines and no player names. Only the copies in `games` do. To move to another computer, copy the folder while MechaBob is closed.
 
 **Downloads.** Once a day at launch, MechaBob checks for new card data and statistics, and looks on GitHub for a new release. Turn off the data check under **Data**. New data is tested against up to five of your recent games before it is used, and *Patch details* lists what changed. Restart MechaBob to use it. Card pictures load when they are needed. The requests name public cards, never your matches.
 

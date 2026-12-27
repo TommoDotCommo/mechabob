@@ -4,6 +4,7 @@
 //! grows while the game goes on. Nothing in here knows about windows, so the
 //! same player also checks a whole game faster than anyone could watch it.
 use crate::{
+    copies::KIND,
     cues::Mark,
     log::{Pace, Parser},
     model::{Card, Catalog, State},
@@ -11,10 +12,11 @@ use crate::{
     table::Spot,
     view::{Follow, Hold, View, live_view},
 };
-use anyhow::{Result, bail};
+use anyhow::{Result, bail, ensure};
+use flate2::read::GzDecoder;
 use std::{
     fs::{self, File},
-    io::{BufRead, BufReader, BufWriter, Seek, SeekFrom, Write},
+    io::{self, BufRead, BufReader, BufWriter, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     time::{Duration, Instant, SystemTime},
 };
@@ -73,6 +75,34 @@ impl Game {
     pub fn turns(&self) -> i32 {
         self.marks.last().map_or(0, |m| m.turn)
     }
+    /// The length of its part of the log in bytes.
+    pub fn size(&self) -> u64 {
+        self.to - self.from
+    }
+    /// Its part of the log.
+    fn read(&self) -> Result<Input> {
+        let mut input = open(&self.path)?;
+        let skipped = io::copy(&mut (&mut input).take(self.from), &mut io::sink())?;
+        ensure!(skipped == self.from, "The log is shorter than before");
+        Ok(input)
+    }
+    /// Copies its part of the log and nothing else.
+    pub fn write(&self, out: &mut impl Write) -> Result<()> {
+        let size = io::copy(&mut self.read()?.take(self.size()), out)?;
+        ensure!(size == self.size(), "The log is shorter than before");
+        Ok(())
+    }
+}
+type Input = Box<dyn BufRead + Send>;
+/// A log as Hearthstone writes it, or a compressed copy.
+fn open(path: &Path) -> Result<Input> {
+    let file = File::open(path)?;
+    const PART: usize = 1 << 20;
+    Ok(if path.extension().is_some_and(|e| e == "gz") {
+        Box::new(BufReader::with_capacity(PART, GzDecoder::new(file)))
+    } else {
+        Box::new(BufReader::with_capacity(PART, file))
+    })
 }
 fn has(line: &[u8], part: &str) -> bool {
     line.windows(part.len()).any(|w| w == part.as_bytes())
@@ -87,7 +117,7 @@ fn number(line: &[u8], part: &str) -> Option<i32> {
 pub fn games(path: &Path) -> Result<Vec<Game>> {
     const PHASE: &str = "Entity=GameEntity tag=BACON_IN_COMBAT_PHASE value=";
     const TURN: &str = "Entity=GameEntity tag=TURN value=";
-    let mut input = BufReader::with_capacity(1 << 20, File::open(path)?);
+    let mut input = open(path)?;
     let mut found: Vec<(Game, bool)> = vec![];
     let mut line = vec![];
     let mut offset = 0;
@@ -156,10 +186,18 @@ pub fn games(path: &Path) -> Result<Vec<Game>> {
         .collect())
 }
 
-/// The logs of one session, in the order they were written.
-fn written(session: &Path) -> Vec<PathBuf> {
+/// The logs of one session, in the order they were written. A folder of copies
+/// has one for each game.
+pub(crate) fn written(session: &Path) -> Vec<PathBuf> {
     let names = ["Power_old.log", "Power.log"].map(|n| session.join(n));
-    names.into_iter().filter(|p| p.is_file()).collect()
+    let mut out: Vec<_> = names.into_iter().filter(|p| p.is_file()).collect();
+    if out.is_empty() {
+        let files = fs::read_dir(session).into_iter().flatten().flatten();
+        let copy = |p: &PathBuf| p.to_string_lossy().ends_with(KIND);
+        out.extend(files.map(|f| f.path()).filter(copy));
+        out.sort();
+    }
+    out
 }
 /// The folder of a session, as long as Hearthstone keeps its log.
 pub fn kept(logs: &Path, session: &str) -> Option<PathBuf> {
@@ -192,12 +230,12 @@ pub fn find(path: &Path, started: Option<&str>) -> Result<Game> {
             return Ok(found.swap_remove(at));
         }
     }
-    bail!("Hearthstone has no log of this game any more. It keeps only the last sessions.")
+    bail!("Hearthstone has removed the log of this game, and there is no copy of it.")
 }
 
 /// The lines of one game with the moment each was written.
 struct Lines {
-    input: BufReader<File>,
+    input: Input,
     first: f64,
     left: u64,
     at: f64,
@@ -205,12 +243,10 @@ struct Lines {
 }
 impl Lines {
     fn new(game: &Game) -> Result<Self> {
-        let mut file = File::open(&game.path)?;
-        file.seek(SeekFrom::Start(game.from))?;
         let mut out = Self {
-            input: BufReader::with_capacity(1 << 20, file),
+            input: game.read()?,
             first: game.first,
-            left: game.to - game.from,
+            left: game.size(),
             at: 0.,
             line: vec![],
         };

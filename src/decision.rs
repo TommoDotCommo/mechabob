@@ -180,9 +180,9 @@ pub fn team_plan(s: &State, p: &Partner) -> Option<String> {
     let lead = if s.hp() <= 15 {
         "Stabilize together"
     } else if a.tier > s.tavern_tier {
-        "Partner ahead in tier · cover this fight"
+        "Cover this fight"
     } else if a.tier < s.tavern_tier {
-        "Hold tempo while partner catches up"
+        "Hold tempo and let them catch up"
     } else {
         "Level on different turns"
     };
@@ -214,9 +214,12 @@ pub fn team_plan(s: &State, p: &Partner) -> Option<String> {
         })
         .max_by_key(|(triple, _, cost)| (*triple, -cost));
     let mut text = if p.live.is_some() {
-        format!("{lead}. Ally is tier {} now.", a.tier)
+        format!("{lead}. Your partner is Tier {} now.", a.tier)
     } else {
-        format!("{lead}. Ally was tier {} on turn {}.", a.tier, a.turn)
+        format!(
+            "{lead}. Your partner was Tier {} on turn {}.",
+            a.tier, a.turn
+        )
     };
     if let Some((triple, c, cost)) = target {
         text += &format!(

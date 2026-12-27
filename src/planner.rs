@@ -1629,7 +1629,7 @@ fn search(
                 let bonus = ((after - before) * 3.).clamp(-0.45, 0.45);
                 line.score += bonus;
                 if bonus.abs() >= 0.05 {
-                    line.actions[0].detail += &format!(" · local board model {bonus:+.2} pts");
+                    line.actions[0].detail += &format!(" · {bonus:+.2} from your own games");
                 }
             }
         }

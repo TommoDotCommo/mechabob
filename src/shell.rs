@@ -239,7 +239,9 @@ impl Desk {
         let button = ui.add_enabled(kept, egui::Button::new("Rehearse"));
         if button
             .on_hover_text("Play this game again from this turn, with the overlay on top")
-            .on_disabled_hover_text("Hearthstone has removed the log of this game")
+            .on_disabled_hover_text(
+                "Hearthstone removed the log of this game before there was a copy",
+            )
             .clicked()
         {
             self.rehearse_match();
@@ -460,7 +462,11 @@ impl Desk {
             );
         }
         for (text, extra, hit) in [
-            ("Import logs", "history games power.log", Hit::Job("import")),
+            (
+                "Import earlier games",
+                "history logs power.log",
+                Hit::Job("import"),
+            ),
             (
                 "Refresh card data",
                 "download patch update",

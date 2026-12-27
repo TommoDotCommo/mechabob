@@ -48,8 +48,8 @@ fn growth(info: &Outlook) -> Option<String> {
         "?" => return None,
         "Engine" => "Key card for your build".into(),
         "Support" => "Supports your build".into(),
-        "Ally core" => "Key card for your partner".into(),
-        "Ally help" => "Helps your partner's build".into(),
+        "Partner core" => "Key card for your partner".into(),
+        "Partner help" => "Helps your partner's build".into(),
         "Build core" => {
             let name = info.reason.split(" · ").nth(1).unwrap_or("a build");
             format!("Could start {name}")

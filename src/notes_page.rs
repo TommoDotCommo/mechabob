@@ -348,6 +348,55 @@ impl Desk {
             self.keep_notes();
         }
         self.suggestions(ui);
+        self.sample(ui);
+    }
+    /// A note as the overlay shows it.
+    fn sample(&self, ui: &mut Panel) {
+        let own = self.pad.book.notes.iter().find(|n| !n.off);
+        let (text, when) = match own {
+            Some(n) => (n.text.clone(), n.moment()),
+            None => (IDEAS[0].0.to_owned(), "as a game begins".into()),
+        };
+        ui.add_space(14.);
+        heading(ui, "In the game");
+        let width = ui.available_width().min(820.);
+        let (r, _) = ui.allocate_exact_size(vec2(width, 164.), Sense::hover());
+        mat(ui.painter(), r);
+        let p = ui.painter();
+        let panel = egui::Rect::from_center_size(r.center(), vec2(378., 116.));
+        p.rect_filled(panel, 7., INK);
+        p.rect_stroke(
+            panel,
+            7.,
+            egui::Stroke::new(1.5_f32, COPPER),
+            egui::StrokeKind::Inside,
+        );
+        let head = panel.min + vec2(24., 24.);
+        face(p, Mood::Ready, head, 15.);
+        p.text(
+            head + vec2(24., 0.),
+            egui::Align2::LEFT_CENTER,
+            "Your move",
+            display(19.),
+            CREAM,
+        );
+        let sheet = egui::Rect::from_min_max(
+            pos2(panel.left() + 10., panel.top() + 48.),
+            panel.max - vec2(10., 12.),
+        );
+        p.rect_filled(sheet, 4., PAPER);
+        let g = p.layout(text, FontId::proportional(15.), PEN, sheet.width() - 28.);
+        let p = p.with_clip_rect(sheet);
+        p.galley(
+            pos2(sheet.left() + 14., sheet.center().y - g.size().y / 2.),
+            g,
+            PEN,
+        );
+        ui.add_space(4.);
+        tag(
+            ui,
+            format!("The advisor shows it {when}, above the next move."),
+        );
     }
     /// Notes worth having, from the last game or as a first example.
     fn suggestions(&mut self, ui: &mut Panel) {
@@ -400,7 +449,7 @@ impl Desk {
                 let text = p.layout(note.text.clone(), display(18.), PEN, w - 36.);
                 p.galley(r.min + vec2(18., 14.), text, PEN);
                 let about = format!("{from}. Shows {}.", note.moment());
-                let about = p.layout(about, FontId::proportional(13.5), PEN, w - 100.);
+                let about = p.layout(about, FontId::proportional(13.5), PEN, w - 78.);
                 let at = pos2(r.left() + 18., r.bottom() - 14. - about.size().y);
                 p.galley(at, about, PEN);
                 // A plus in ink, like something written in the margin.

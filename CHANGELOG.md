@@ -2,6 +2,30 @@
 
 The newest version comes first. Up to 0.48 the app was called BobAI, and entries use the names of pages and programs from their time. The [guide](docs/GUIDE.md) describes the current version.
 
+## 0.53 · Polished brass
+
+### New
+
+- **Rehearse older games.** Hearthstone deletes its logs after a few sessions, and with them went the rehearsal. MechaBob now keeps a compressed copy of each game, about 3 MB, for the last 60 games. The copies hold player names, as the logs do, and stay on your computer. Switch them off or delete them under Data.
+- **Drills by move.** Bars show how many questions about buying, selling, refreshing and so on you know, are learning or have not seen yet.
+- **Notes in the game.** The Notes page shows how a note will look in the advisor.
+- **Duos Link in three steps.** The page explains how to connect and shows what your partner would have seen in your last Duos game.
+
+### Overlay
+
+- **Clearer text.** Letters and words are evenly spaced at every size of the game. At 720p some words used to run together.
+- **Nothing in the way.** The green tick and the last call move aside when a panel is there. At 720p the tick covered the chance to win.
+- **Plain words.** *Hand 3* instead of *H3*, *No refresh to spare* instead of *No spare roll*, and your partner is called *Partner* everywhere.
+- **Standings.** *You*, *Partner* and *Next* stand on the second line, so long hero names fit.
+- **Builds.** Card names in the build panel share one size, and a pinned build is marked in gold, because blue belongs to MechaBob's advice.
+
+### Control Centre
+
+- **Data.** The page is sorted by what you want to do. Figures for the curious are under *Technical details*.
+- **Card names.** Builds, Live game and Replay give names more room, so fewer are cut off.
+- **Replay.** Shows when you played in plain words, without fractions of a second.
+- **Tick boxes** are square and brass like everything else.
+
 ## 0.52 · Dress rehearsal
 
 ### New

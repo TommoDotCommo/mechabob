@@ -384,7 +384,7 @@ impl Sandbox {
                     (&mut c.windfury, "Windfury"),
                     (&mut c.venomous, "Venomous"),
                 ] {
-                    changed |= ui.checkbox(v, label).changed();
+                    changed |= tick(ui, v, label);
                 }
                 if changed {
                     self.result = None;
@@ -486,7 +486,7 @@ impl Sandbox {
                                 format!(
                                     "{} · {}",
                                     if e.friendly {
-                                        if w.ours { "You" } else { "Ally" }
+                                        if w.ours { "You" } else { "Partner" }
                                     } else {
                                         "Enemy"
                                     },

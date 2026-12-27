@@ -203,8 +203,8 @@ pub fn build_locations(s: &State, name: &str) -> String {
             .filter(|c| c.name == name && c.zone_position > 0)
         {
             let label = match c.restriction() {
-                Some(HandRestriction::Locked) if label == "Hand" => "Locked H",
-                Some(HandRestriction::DiesOnPlay) if label == "Hand" => "Hold H",
+                Some(HandRestriction::Locked) if label == "Hand" => "Locked · Hand",
+                Some(HandRestriction::DiesOnPlay) if label == "Hand" => "Hold · Hand",
                 _ => label,
             };
             parts.push(format!("{label} {}", c.zone_position));
@@ -711,7 +711,7 @@ impl View {
                 )
             } else {
                 format!(
-                    "Duos · ally T{} · rivals T{}/T{} · mixed leads",
+                    "Duos · partner T{} · rivals T{}/T{} · mixed leads",
                     boards[1].turn, boards[2].turn, boards[3].turn
                 )
             };
@@ -1481,9 +1481,9 @@ pub fn outlook(c: &Card, cat: &Catalog, own: Option<&Build>, ally: Option<&Build
     let role = |b: &Build| synergy(c, b);
     for (build, who, score, tag) in [
         (own, "Your", 5, "Engine"),
-        (ally, "Ally", 5, "Ally core"),
+        (ally, "Partner's", 5, "Partner core"),
         (own, "Your", 3, "Support"),
-        (ally, "Ally", 3, "Ally help"),
+        (ally, "Partner's", 3, "Partner help"),
     ] {
         if let Some(b) = build
             && role(b) == score
@@ -1619,7 +1619,7 @@ fn recruit(
             .hand
             .iter()
             .filter(|c| c.restriction() == Some(reason))
-            .map(|c| format!("{} (H{})", c.name, c.zone_position))
+            .map(|c| format!("{} (Hand {})", c.name, c.zone_position))
             .collect::<Vec<_>>();
         if !names.is_empty() {
             let mut message = names.join(", ");
@@ -1869,7 +1869,7 @@ fn recruit(
         for (i, chunk) in passes.chunks(3).enumerate() {
             let mut rows = vec![row(
                 format!(
-                    "Ally T{} · Rivals T{} / T{}",
+                    "Partner T{} · Rivals T{} / T{}",
                     ally.turn, enemy.turn, other.turn
                 ),
                 if chunk.iter().all(|r| r.close()) {
@@ -2226,7 +2226,7 @@ fn refresh_estimate(s: &State, hits: usize, chance: f64) -> Row {
         format!("~{chance:.1}% per refresh")
     };
     let summary = if rolls == 0 {
-        format!("No spare roll · {}g buy", budget.reserve)
+        "No refresh to spare".into()
     } else {
         format!("Keep {}g to buy", budget.reserve)
     };
@@ -2315,9 +2315,9 @@ fn build_guide(s: &State, cat: &Catalog, build: Option<&Build>, pinned: bool) ->
                     }
                     if let Some(c) = held {
                         let status = match c.restriction() {
-                            Some(HandRestriction::Locked) => "Locked H",
-                            Some(HandRestriction::DiesOnPlay) => "Hold H",
-                            Some(HandRestriction::NoTarget) => "No target H",
+                            Some(HandRestriction::Locked) => "Locked · Hand",
+                            Some(HandRestriction::DiesOnPlay) => "Hold · Hand",
+                            Some(HandRestriction::NoTarget) => "No target · Hand",
                             None => "Hand",
                         };
                         text += &format!(" · {status} {}", c.zone_position);
@@ -2333,7 +2333,7 @@ fn build_guide(s: &State, cat: &Catalog, build: Option<&Build>, pinned: bool) ->
                     } else {
                         "Hold"
                     };
-                    (2, format!("{label} · H{}", c.zone_position))
+                    (2, format!("{label} · Hand {}", c.zone_position))
                 } else if d.is_none() {
                     (5, "Outside pool".into())
                 } else if !s.available_tribes.is_empty()
@@ -2498,7 +2498,7 @@ mod tests {
         assert_eq!(info.now, "3/3 S");
         assert_eq!(info.later, "+1/+1");
         assert_eq!(v.badges[0].note, "Duos +8pp");
-        assert_eq!(v.badges[1].outlook.as_ref().unwrap().later, "Ally core");
+        assert_eq!(v.badges[1].outlook.as_ref().unwrap().later, "Partner core");
         assert_eq!(outlook(&s.shop[1], &cat, None, None).later, "?");
         assert_eq!(outlook(&s.shop[1], &cat, Some(&b), None).later, "Engine");
     }
@@ -2733,7 +2733,7 @@ mod tests {
         assert_eq!(page.build_summary(), Some(("Triple available", "Driver")));
         s.hand[0].hand_restriction = Some(HandRestriction::Locked);
         assert_eq!(build_offer(&s, "Driver").unwrap().compact, "Shop 1 · Pair");
-        assert!(guide(&s).rows[1].detail.contains("Locked H 1"));
+        assert!(guide(&s).rows[1].detail.contains("Locked · Hand 1"));
         s.board[0].golden = true;
         assert_eq!(build_offer(&s, "Driver").unwrap().compact, "Shop 1 · 3g");
         s.phase = "pick".into();

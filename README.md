@@ -104,7 +104,7 @@ In the Control Centre:
 
 ## Privacy
 
-Match history, recordings, notes, flags, drill results and the personal model stay on your computer. MechaBob downloads public card data, statistics and artwork, and checks GitHub for new releases. An update is downloaded only when you ask for it. Those requests contain no match data or player names.
+Match history, recordings, notes, flags, drill results and the personal model stay on your computer. So do the compressed copies of game logs that rehearsals need. They hold the names of other players, and you can switch them off under **Data**. MechaBob downloads public card data, statistics and artwork, and checks GitHub for new releases. An update is downloaded only when you ask for it. Those requests contain no match data or player names.
 
 Duos Link is the one feature that shares game data. It sends your turn, hero, board, hand, Gold, Tier, build and next suggestion directly to your partner, encrypted with your shared code. There is no MechaBob server.
 

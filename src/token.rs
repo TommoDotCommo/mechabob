@@ -181,6 +181,8 @@ pub(super) fn tier(p: &egui::Painter, at: Pos2, r: f32, n: i32) {
     ));
     carved(p, at - vec2(0., r * 0.04), &n.to_string(), r * 1.4, CREAM);
 }
+/// The name below a card.
+pub(super) const NAME: FontId = FontId::proportional(12.5);
 /// What stands out about one card on the table.
 #[derive(Clone, Copy, Default)]
 pub(super) struct Look<'a> {
@@ -190,6 +192,8 @@ pub(super) struct Look<'a> {
     pub label: Option<&'a str>,
     /// Out of reach right now.
     pub dim: bool,
+    /// How wide the name may be, when there is more room than the card takes.
+    pub room: f32,
 }
 impl Art {
     /// A picture cut to an oval. The band around it hides the edge.
@@ -535,11 +539,11 @@ impl Art {
         );
         let p = ui.painter();
         if named {
-            let font = FontId::proportional(12.5);
+            let font = NAME;
             p.text(
                 pos2(r.center().x, r.bottom() - 7.),
                 Align2::CENTER_CENTER,
-                fit(ui, &c.name, font.clone(), r.width() + 2.),
+                fit(ui, &c.name, font.clone(), r.width().max(look.room) + 2.),
                 font,
                 match (look.dim, c.golden) {
                     (true, _) => MUTED,

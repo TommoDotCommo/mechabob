@@ -48,7 +48,7 @@ pub(super) fn face(
             hot,
             ring,
             label,
-            dim: false,
+            ..Default::default()
         },
     );
 }
@@ -76,18 +76,34 @@ impl Art {
         cards: &[Card],
         look: impl Fn(usize, &Card) -> Option<(Color, Option<&'a str>)>,
     ) -> Option<usize> {
-        let gap = 6.;
-        let wide = cards.len() as f32 * (w + gap) - gap;
+        // Cards move apart as far as their names need, if there is room.
+        let count = cards.len().max(1) as f32;
+        let half = (middle - r.left()).min(r.right() - middle);
+        let name = |c: &Card| {
+            let text = ui.painter().layout_no_wrap(c.name.clone(), NAME, CREAM);
+            text.size().x + 8.
+        };
+        let longest = cards.iter().map(name).fold(0., f32::max);
+        let tight = w + 6.;
+        let step = longest.min(2. * half / count).clamp(tight, 2. * tight);
+        let wide = count * step - (step - w);
         let left = (middle - wide / 2.).max(r.left());
         let mut picked = None;
         for (n, c) in cards.iter().enumerate() {
-            let at = Rect::from_min_size(pos2(left + n as f32 * (w + gap), r.top()), tile_size(w));
+            let at = Rect::from_min_size(pos2(left + n as f32 * step, r.top()), tile_size(w));
             let id = ui
                 .id()
                 .with((at.left() as i32, at.top() as i32, &c.card_id));
             let res = ui.interact(at, id, Sense::click());
             let (ring, label) = look(n, c).unzip();
-            face(ui, self, c, at, res.hovered(), ring, label.flatten());
+            let look = Look {
+                hot: res.hovered(),
+                ring,
+                label: label.flatten(),
+                room: step - 6.,
+                ..Default::default()
+            };
+            self.figure(ui, c, at, look);
             inspect(&res, &c.card_id);
             if res.clicked() {
                 picked = Some(n);
@@ -447,7 +463,7 @@ impl Desk {
                 ui,
                 "No matches yet",
                 "Play a game with MechaBob running, or import the Hearthstone logs already on this computer.",
-                "Import logs",
+                "Import earlier games",
             ) {
                 self.job("import");
             }
@@ -646,7 +662,8 @@ impl Desk {
             rich(ui, pace).on_hover_text("Compared with the last logged recruit decision in each prior game. Raw stats exclude effects and partner boards.");
         }
         if !step.time.is_empty() {
-            ui.small(format!("{} · Recorded by v{}", step.time, tape.engine));
+            let time = step.time.get(..5).unwrap_or(&step.time);
+            ui.small(format!("Played at {time}, recorded by v{}", tape.engine));
         }
     }
     fn combat_tab(&mut self, ui: &mut Panel, name: &str) {
@@ -711,7 +728,7 @@ impl Desk {
                         tag(ui,format!("Wave {wave} · {}",if hit.ours{"Your board"}else{"Partner board"}));
                     }
                     let hp=hit.after.map(|(a,b)|format!("   ·   HP {a} / {b}")).unwrap_or_default();
-                    styled(ui,format!("{}   {} → {}{hp}",i+1,hit.attacker,hit.defender),16.,if hit.friendly{AQUA}else{ROSE});
+                    styled(ui,format!("{}   {} → {}{hp}",i+1,side(&hit.attacker),side(&hit.defender)),16.,if hit.friendly{AQUA}else{ROSE});
                 }
             });
         }
@@ -1120,5 +1137,12 @@ impl Desk {
                 ui.small("400 trials each. Assumes portal and immediate play on recently seen boards. Excludes Battlecries, sale triggers and future scaling. Small gaps can be noise.");
             });
         }
+    }
+}
+/// Recordings call the partner an ally, the pages do not.
+fn side(name: &str) -> String {
+    match name.strip_prefix("Ally ") {
+        Some(rest) => format!("Partner {rest}"),
+        None => name.to_owned(),
     }
 }

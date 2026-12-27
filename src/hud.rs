@@ -995,6 +995,7 @@ impl Surface {
                     "Next" => RED,
                     _ => DIM,
                 };
+                let word = if role == "Ally" { "Partner" } else { role };
                 let mid = y + 24;
                 self.title(6, mid, 34, 23, color, &place.to_string(), DT_CENTER);
                 let x = if let Some(images) = images.filter(|images| images.knows(art)) {
@@ -1006,18 +1007,12 @@ impl Surface {
                     46
                 };
                 let end = 268;
-                let word = match self.width_of(role, 13) {
-                    0 => 0,
-                    w => w + 8,
-                };
-                let size = if self.width_of(hero, 16) > end - x - word {
+                let size = if self.width_of(hero, 16) > end - x {
                     14
                 } else {
                     16
                 };
-                let name = self.width_of(hero, size).min(end - x - word);
-                self.line(x, mid - 21, name + 2, size, LIGHT, hero);
-                self.line(x + name + 8, mid - 19, 60, 13, color, role);
+                self.line(x, mid - 21, end - x, size, LIGHT, hero);
                 // Words in colour open the last board they showed.
                 let (tone, open) = match scout {
                     Some(_) if *age > 2 => (GOLD, " ›"),
@@ -1026,7 +1021,12 @@ impl Surface {
                 };
                 // "T7" is a turn here, but a tier everywhere else.
                 let tribe = calm(tribe).replace(" · T", ", turn ") + open;
-                self.line(x, mid + 1, end - x, 14, tone, &tribe);
+                let at = match self.width_of(word, 14) {
+                    0 => x,
+                    w => x + w + 8,
+                };
+                self.line(x, mid + 1, at - x, 14, color, word);
+                self.line(at, mid + 1, end - at, 14, tone, &tribe);
                 self.piece(Piece::Tier, 288., mid as f32, 11.5, &tier.to_string());
                 self.life(320., mid as f32, 12.5, *hp);
                 self.fill(16, y + 50, 320, 1, EDGE);

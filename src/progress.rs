@@ -510,6 +510,31 @@ impl Desk {
                 ui.small("Anyone with the code who can reach your computer can connect. Make a new code when you change partners. MechaBob also connects to BobAI v0.43 or later.");
             });
         });
+        self.seen_by_partner(ui);
+    }
+    /// What the other side would have seen, taken from the last Duos game.
+    fn seen_by_partner(&mut self, ui: &mut Panel) {
+        let full = |x: &&mechabob::coach::Step| {
+            let s = &x.state;
+            let shop = s.mode == "duos" && s.phase == "recruit" && !s.alternate;
+            shop && !s.board.is_empty() && !s.hand.is_empty() && !x.suggested.is_empty()
+        };
+        let last = |t: &Tape| t.steps.iter().rev().find(full).cloned();
+        let Some(step) = self.records.iter().find_map(|(_, t)| last(t)) else {
+            return;
+        };
+        ui.add_space(18.);
+        heading(ui, "What your partner would have seen");
+        let s = &step.state;
+        tag(ui, "From your last Duos game");
+        resources(ui, s);
+        styled(ui, format!("Next move: {}", step.suggested), 17., SPARK);
+        self.art.rows(
+            ui,
+            &[("Board", "", &s.board), ("Hand", "", &s.hand)],
+            98.,
+            |_| None,
+        );
     }
     /// You and your partner, and whether the chain between you holds.
     fn pair(&mut self, ui: &mut Panel, mode: link::Mode) {
@@ -618,7 +643,20 @@ impl Desk {
             });
             match cfg.mode {
                 Mode::Off => {
-                    ui.label("One partner hosts and sends the code and address. The other joins.");
+                    let steps = [
+                        "One of you selects Host and sends the code and the address.",
+                        "The other selects Join and fills in both.",
+                        "Both save, and play Duos together with MechaBob running.",
+                    ];
+                    for (i, text) in (1..).zip(steps) {
+                        ui.horizontal(|ui| {
+                            let (r, _) = ui.allocate_exact_size(vec2(26., 26.), Sense::hover());
+                            let p = ui.painter();
+                            p.circle_filled(r.center(), 12., LIFT);
+                            p.text(r.center(), Align2::CENTER_CENTER, i, display(14.), CREAM);
+                            ui.label(text);
+                        });
+                    }
                 }
                 Mode::Host => {
                     if cfg.code.is_empty() {

@@ -2,6 +2,8 @@
 use super::*;
 #[path = "brass.rs"]
 mod brass;
+#[path = "data_page.rs"]
+mod data_page;
 #[path = "drill_page.rs"]
 mod drill_page;
 #[path = "flags_page.rs"]
@@ -388,6 +390,10 @@ struct Desk {
     live: mpsc::Receiver<(View, Option<State>, String)>,
     capture: String,
     history_stamp: Option<std::time::SystemTime>,
+    /// The card file that was read at the start.
+    cards_stamp: Option<std::time::SystemTime>,
+    /// Copies of game logs and their size, counted a moment ago.
+    copies: Option<(Instant, (usize, u64))>,
     review_stamp: Option<std::time::SystemTime>,
     snapshot: (View, Option<State>),
     task: Option<(&'static str, mpsc::Receiver<String>)>,
@@ -562,6 +568,8 @@ pub fn open(cat: Catalog, root: &Path, logs: PathBuf) -> Result<()> {
         snapshot: Default::default(),
         capture: "Checking logs…".into(),
         review_stamp: None,
+        cards_stamp: data_page::cards_stamp(root),
+        copies: None,
         history_stamp: fs::metadata(root.join("matches.sqlite3"))
             .and_then(|m| m.modified())
             .ok(),
@@ -715,7 +723,10 @@ impl Desk {
     fn log_kept(&mut self) -> bool {
         if self.kept.as_ref().is_none_or(|k| k.0 != self.game) {
             let origin = self.origins.get(self.game);
-            let path = origin.and_then(|o| mechabob::rehearsal::kept(&self.logs, &o.0));
+            let path = origin.and_then(|o| {
+                mechabob::copies::find(&self.root, &o.0, &o.1)
+                    .or_else(|| mechabob::rehearsal::kept(&self.logs, &o.0))
+            });
             self.kept = Some((self.game, path));
         }
         self.kept.as_ref().is_some_and(|k| k.1.is_some())
@@ -1637,195 +1648,6 @@ impl Desk {
                 }
             });
         });
-    }
-    fn data_panel(&mut self, ui: &mut Panel) {
-        metrics(
-            ui,
-            &[
-                ("Cards", self.cat.cards.len().to_string()),
-                ("Builds", self.cat.builds.len().to_string()),
-                ("Matches", self.records.len().to_string()),
-                (
-                    "Pool minions",
-                    self.cat
-                        .cards
-                        .values()
-                        .filter(|d| d.is_pool_minion)
-                        .count()
-                        .to_string(),
-                ),
-            ],
-        );
-        ui.add_space(8.);
-        group(ui, |ui| self.update_section(ui));
-        heading(ui, "Local data");
-        ui.small(self.root.display().to_string());
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Import logs").clicked() {
-                self.job("import")
-            }
-            if ui.button("Refresh data").clicked() {
-                self.job("refresh")
-            }
-            if ui.button("Reload history").clicked() {
-                self.status = self
-                    .reload()
-                    .err()
-                    .map_or("History reloaded".into(), |e| e.to_string())
-            }
-        });
-        ui.label(
-            "Restart MechaBob to use refreshed card definitions. Match data stays on this computer.",
-        );
-        let hide_solo = self.hide_solo();
-        if hide_solo {
-            // Solo shop samples never affect Duos advice.
-        } else if self.cat.turns.fresh() {
-            rich(
-                ui,
-                format!(
-                    "Firestone · Solo T1–10 · {} cards · {}",
-                    self.cat.turns.cards.len(),
-                    self.cat.turns.date.get(..10).unwrap_or_default()
-                ),
-            );
-        } else {
-            ui.small(
-                "Firestone Solo turn data unavailable or stale. Shop scoring uses local rules.",
-            );
-        }
-        let auto = self.root.join("updates-off");
-        let mut enabled = !auto.exists();
-        if ui
-            .checkbox(
-                &mut enabled,
-                Text::new("Check for updates daily at launch")
-                    .font(egui::FontId::proportional(15.)),
-            )
-            .changed()
-        {
-            let result = if enabled {
-                fs::remove_file(auto)
-            } else {
-                fs::write(auto, [])
-            };
-            if let Err(e) = result {
-                self.status = e.to_string()
-            }
-        }
-        let (file, script) = mechabob::setup::LAUNCHER;
-        let startup = mechabob::setup::startup_folder()
-            .unwrap_or_default()
-            .join(file);
-        let mut boot = fs::read_to_string(&startup).is_ok_and(|t| t == script);
-        if ui
-            .checkbox(
-                &mut boot,
-                Text::new("Start with Windows and wait for Hearthstone")
-                    .font(egui::FontId::proportional(15.)),
-            )
-            .changed()
-        {
-            let result = if boot {
-                use std::io::Write;
-                fs::OpenOptions::new()
-                    .create_new(true)
-                    .write(true)
-                    .open(&startup)
-                    .and_then(|mut file| file.write_all(script.as_bytes()))
-            } else if fs::read_to_string(&startup).is_ok_and(|t| t == script) {
-                fs::remove_file(startup)
-            } else {
-                Ok(())
-            };
-            if let Err(e) = result {
-                self.status = e.to_string()
-            }
-        }
-        if let Ok(diff) = fs::read(self.root.join("pool-changes.json"))
-            && let Ok(v) = serde_json::from_slice::<Value>(&diff)
-        {
-            ui.collapsing("Patch details", |ui| {
-                for (key, label) in [
-                    ("added", "Added cards"),
-                    ("removed", "Removed cards"),
-                    ("mechanics", "New mechanics"),
-                    ("staleGuides", "Guides with missing core cards"),
-                ] {
-                    let items = mechabob::model::list(&v[key])
-                        .filter_map(Value::as_str)
-                        .collect::<Vec<_>>();
-                    rich(
-                        ui,
-                        format!(
-                            "{label}: {}",
-                            if items.is_empty() {
-                                "None".into()
-                            } else {
-                                items.join(", ")
-                            }
-                        ),
-                    );
-                }
-            });
-        }
-        if let Ok(info) = fs::read_to_string(self.root.join("update-report.txt")) {
-            styled(ui, info, 15., MUTED);
-        }
-        ui.separator();
-        heading(ui, "Your refresh habits");
-        ui.small("How often you bought something right after a paid refresh, before upgrading, freezing or refreshing again.");
-        for (mode, groups) in ["Duos", "Solo"]
-            .into_iter()
-            .zip(self.profile.habits.samples)
-        {
-            for (label, (buys, n)) in ["other refreshes", "after dropping below the buy price"]
-                .into_iter()
-                .zip(groups)
-            {
-                if n > 0 {
-                    rich(
-                        ui,
-                        format!("{mode}, {label}: bought next {buys} of {n} times"),
-                    );
-                }
-            }
-        }
-        ui.separator();
-        heading(ui, "Your win model");
-        ui.label("Learned on this computer from the last board of every turn you played. Each game is tested with earlier games only. A lower error is better.");
-        for (mode, m) in ["Duos", "Solo"]
-            .into_iter()
-            .zip(&self.profile.models)
-            .filter(|(mode, _)| !hide_solo || *mode == "Duos")
-        {
-            group(ui, |ui| {
-                tag(ui, mode);
-                metrics(
-                    ui,
-                    &[
-                        ("Training", m.n.to_string()),
-                        ("Tested", m.tested.to_string()),
-                    ],
-                );
-                if m.tested > 0 {
-                    rich(
-                        ui,
-                        format!(
-                            "Prediction error {:.3}. Always guessing your average win rate scores {:.3}.",
-                            m.error, m.baseline
-                        ),
-                    );
-                }
-                ui.small(if m.tested < 60 {
-                    "Still collecting. It needs 60 tested rounds."
-                } else if m.error >= m.baseline {
-                    "Not in use, because it did not beat your average."
-                } else {
-                    "In use. It settles close calls, by 0.45 points at most."
-                });
-            });
-        }
     }
 }
 /// `BOBAI_TEST_INPUT` as a list such as `Ctrl+K|=shield|Enter|@600,300`.

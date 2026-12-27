@@ -303,7 +303,12 @@ impl Surface {
         };
         self.lamp(44);
         let mut side = self.width_of(label, 13);
-        let tone = if flexible { DIM } else { SPARK };
+        // Blue is MechaBob's word. A pinned build is the player's own.
+        let tone = match (flexible, pinned) {
+            (true, _) => DIM,
+            (_, true) => GOLD,
+            _ => SPARK,
+        };
         let right = |y, color, t: &str| {
             self.draw_text(222, y, 140, 13, color, true, t, DT_RIGHT | DT_SINGLELINE);
         };
@@ -360,6 +365,14 @@ impl Surface {
             return (y + h + 3, hits);
         }
         let stride = ((available - y - 3) / rows.max(1)).clamp(40, 52);
+        // All names share one size, so none looks less important.
+        let names = |size: i32| {
+            let r = ((stride - 3) as f32 / 2. - 2.) / 1.22;
+            let art = |row: &Row| show_art && !row.art.is_empty();
+            let room = |row: &Row| 169 - if art(row) { 2 * r as i32 + 5 } else { 0 };
+            (targets.iter()).all(|(row, _)| self.width_of(&row.name, size) <= room(row))
+        };
+        let size = if names(14) { 14 } else { 13 };
         for (i, (row, (tier, key, loc, live))) in targets.iter().enumerate() {
             let x = 8 + (i as i32 % 2) * 183;
             let top = y + i as i32 / 2 * stride;
@@ -387,12 +400,8 @@ impl Surface {
                 LIGHT
             };
             let mid = top + h / 2;
-            let size = (12..=14)
-                .rev()
-                .find(|&size| self.width_of(&row.name, size) <= w)
-                .unwrap_or(12);
             // A very long name takes a second line and moves its place down.
-            let long = h >= 48 && self.width_of(&row.name, 12) > w;
+            let long = h >= 48 && self.width_of(&row.name, size) > w;
             let mid = if long {
                 self.text(left, top - 1, w, 12, color, true, &row.name);
                 mid + 7

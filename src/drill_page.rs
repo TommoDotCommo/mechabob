@@ -25,7 +25,7 @@ struct Done {
 }
 pub(super) struct Drill {
     deck: Deck,
-    counts: Option<(usize, usize)>,
+    counts: Option<(usize, usize, Vec<drill::Group>)>,
     round: Vec<Question>,
     /// Set while a question is open.
     since: Option<Instant>,
@@ -87,6 +87,62 @@ fn progress(ui: &mut Panel, total: usize, done: &[Done], open: bool) {
             None => LIFT,
         };
         ui.painter().rect_filled(at, 4., color);
+    }
+}
+/// How far the player is with each kind of move, as one bar each.
+fn by_kind(ui: &mut Panel, groups: &[drill::Group]) {
+    let most = groups.iter().map(drill::Group::total).max().unwrap_or(0);
+    if most == 0 {
+        return;
+    }
+    ui.horizontal(|ui| {
+        heading(ui, "Your questions by move");
+        ui.add_space(14.);
+        for (color, name) in [
+            (AQUA, "Known"),
+            (HONEY, "Learning"),
+            (LIFT, "Not asked yet"),
+        ] {
+            let (r, _) = ui.allocate_exact_size(vec2(12., 24.), Sense::hover());
+            let dot = Rect::from_center_size(r.center(), vec2(12., 12.));
+            ui.painter().rect_filled(dot, 3., color);
+            tag(ui, name);
+            ui.add_space(8.);
+        }
+    });
+    let width = ui.available_width();
+    let (left, right) = (150., 190.);
+    for g in groups {
+        let (r, _) = ui.allocate_exact_size(vec2(width, 27.), Sense::hover());
+        let p = ui.painter();
+        let say = |x: f32, text: String, color| {
+            p.text(
+                pos2(x, r.center().y),
+                egui::Align2::LEFT_CENTER,
+                text,
+                egui::FontId::proportional(15.),
+                color,
+            )
+        };
+        say(r.left(), g.name.into(), CREAM);
+        let full = (width - left - right).max(60.);
+        let mut x = r.left() + left;
+        for (n, color) in [(g.known, AQUA), (g.learning, HONEY), (g.new, LIFT)] {
+            if n == 0 {
+                continue;
+            }
+            // A single answer must be visible beside hundreds of questions.
+            let w = (full * n as f32 / most as f32).max(5.);
+            let bar = Rect::from_min_size(pos2(x, r.center().y - 6.), vec2(w - 2., 12.));
+            p.rect_filled(bar, 3., color);
+            x += w;
+        }
+        let text = if g.tries > 0 {
+            format!("{}, {} of {} right", g.total(), g.good, g.tries)
+        } else {
+            g.total().to_string()
+        };
+        say(x + 10., text, MUTED);
     }
 }
 /// The table with a button for every move that needs no card. Returns the move
@@ -348,7 +404,7 @@ impl Desk {
                 ui,
                 "Your games become your training",
                 "Drills ask about decisions you once made. Play a game with MechaBob running, or import the Hearthstone logs already on this computer.",
-                "Import logs",
+                "Import earlier games",
             ) {
                 self.job("import");
             }
@@ -368,9 +424,11 @@ impl Desk {
     fn drill_door(&mut self, ui: &mut Panel) {
         let today = drill::today();
         let d = &mut self.drill;
-        let (due, new) = *d
-            .counts
-            .get_or_insert_with(|| d.deck.counts(&self.records, today));
+        let (due, new, groups) = d.counts.get_or_insert_with(|| {
+            let (due, new) = d.deck.counts(&self.records, today);
+            (due, new, d.deck.groups(&self.records))
+        });
+        let (due, new) = (*due, *new);
         let mut start = false;
         ui.add_space(4.);
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 292.), Sense::hover());
@@ -438,6 +496,8 @@ impl Desk {
         );
         ui.add_space(6.);
         ui.small("Moments that cost you a fight come first. A question you answer like MechaBob, and quickly, stays away for longer each time. MechaBob can be wrong: keep your own move and it will not ask again.");
+        ui.add_space(16.);
+        by_kind(ui, groups);
         if start {
             self.drill_start();
         }

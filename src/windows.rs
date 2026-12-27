@@ -254,8 +254,13 @@ impl Surface {
         if text.is_empty() {
             return 0;
         }
+        // Letters are spaced in whole units. Real pixels keep them even at every
+        // size of the game.
+        let k = unit();
+        let saved = SaveDC(self.dc);
+        SetMapMode(self.dc, MM_TEXT);
         let f = CreateFontW(
-            -size,
+            -px(size).max(1),
             0,
             0,
             0,
@@ -266,7 +271,8 @@ impl Surface {
             1,
             0,
             0,
-            4,
+            // Natural widths: without them an "m" stands apart from its word.
+            6,
             0,
             wide(if bold {
                 "Segoe UI Semibold"
@@ -275,28 +281,31 @@ impl Surface {
             })
             .as_ptr(),
         );
-        let old = SelectObject(self.dc, f);
+        SelectObject(self.dc, f);
+        let (left, top, room) = (px(x), px(y), px(width));
         let mut r = RECT {
-            left: x,
-            top: y,
-            right: x + width,
-            bottom: y + 1000,
+            left,
+            top,
+            right: left + room,
+            bottom: top + px(1000),
         };
         SetTextColor(self.dc, color);
         let s = wide(text);
         // Fractional scales can round a measured box below the last descender.
         let flags = style | DT_NOPREFIX | DT_NOCLIP;
         DrawTextW(self.dc, s.as_ptr(), -1, &mut r, flags | DT_CALCRECT);
-        if style & DT_CALCRECT != 0 {
-            SelectObject(self.dc, old);
-            DeleteObject(f);
-            return r.right - x;
-        }
-        r.right = x + width;
-        DrawTextW(self.dc, s.as_ptr(), -1, &mut r, flags);
-        SelectObject(self.dc, old);
+        let measure = style & DT_CALCRECT != 0;
+        let size = if measure {
+            r.right - left
+        } else {
+            r.right = left + room;
+            DrawTextW(self.dc, s.as_ptr(), -1, &mut r, flags);
+            r.bottom - top
+        };
+        RestoreDC(self.dc, saved);
         DeleteObject(f);
-        r.bottom - y
+        // Whoever measures must get enough room for what is drawn.
+        (f64::from(size) / k).ceil() as i32
     }
     unsafe fn art(
         &self,
@@ -1956,7 +1965,7 @@ impl Ui {
             }
             if let Some(info) = info {
                 lines.push((format!("Now {}", info.now), LIGHT));
-                let shade = if info.later.starts_with("Ally") {
+                let shade = if info.later.starts_with("Partner") {
                     HUD_LILAC
                 } else if info.later == "?" {
                     DIM
@@ -1987,6 +1996,10 @@ impl Ui {
     }
     /// Whether one of the panels lies under this point.
     unsafe fn on_panel(&self, pt: POINT) -> bool {
+        self.panels().iter().any(|r| PtInRect(r, pt) != 0)
+    }
+    /// Where the panels are, in screen pixels.
+    unsafe fn panels(&self) -> Vec<RECT> {
         [
             &self.right,
             &self.left,
@@ -1998,10 +2011,11 @@ impl Ui {
             &self.scout_panel,
         ]
         .into_iter()
-        .any(|w| {
+        .filter_map(|w| {
             let mut r: RECT = std::mem::zeroed();
-            IsWindowVisible(w.0) != 0 && GetWindowRect(w.0, &mut r) != 0 && PtInRect(&r, pt) != 0
+            (IsWindowVisible(w.0) != 0 && GetWindowRect(w.0, &mut r) != 0).then_some(r)
         })
+        .collect()
     }
     /// Marks and answers on the table. Returns true while something still moves.
     unsafe fn layer(
@@ -2023,6 +2037,7 @@ impl Ui {
             live: live && self.align.is_none(),
             pin: cat.builds.iter().find(|b| Some(&b.name) == pin),
             pointer: pointer.filter(|p| !self.on_panel(*p)),
+            panels: self.panels(),
         };
         self.guides.update(&scene, &mut self.images)
     }
@@ -2324,6 +2339,7 @@ pub fn recover(cat: Arc<Catalog>, root: &Path, logs: &Path) {
                 if db.take_review_request() || mechabob::regression::due(&root) {
                     schedule_review(&root);
                 }
+                mechabob::copies::keep(&root, &logs)?;
                 result
             });
             if let Err(err) = result {
@@ -3535,7 +3551,7 @@ unsafe fn preview(
                     let lines = if grade.is_some() {
                         vec![
                             ("Now 4/6 S".to_string(), LIGHT),
-                            ("Later Ally core".to_string(), HUD_LILAC),
+                            ("Later Partner core".to_string(), HUD_LILAC),
                         ]
                     } else {
                         vec![]
@@ -3827,7 +3843,7 @@ unsafe fn preview(
             v.badges[0].note = "Duos +8pp".into();
             v.badges[0].outlook = Some(mechabob::view::Outlook {
                 now: "4/6 S".into(),
-                later: "Ally core".into(),
+                later: "Partner core".into(),
                 reason: String::new(),
             });
             ui.paint(&v, &rect, true);

@@ -609,6 +609,42 @@ pub(super) fn flag(ui: &mut Panel, on: &mut bool, name: &str) -> bool {
     *on ^= hit;
     hit
 }
+/// A setting that is on or off. Returns true when it changed.
+pub(super) fn tick(ui: &mut Panel, on: &mut bool, name: &str) -> bool {
+    let g = ui
+        .painter()
+        .layout_no_wrap(name.into(), FontId::proportional(15.5), WHITE);
+    let size = vec2(g.size().x + 32., 28.);
+    let (r, mut res) = ui.allocate_exact_size(size, egui::Sense::click());
+    if res.clicked() {
+        *on = !*on;
+        res.mark_changed();
+    }
+    res.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), *on, name)
+    });
+    let how = ui.ctx().animate_bool(res.id, *on);
+    let hot = res.hovered() || res.has_focus();
+    let p = ui.painter();
+    let c = egui::pos2(r.left() + 10., r.center().y);
+    let b = egui::Rect::from_center_size(c, egui::Vec2::splat(18.));
+    p.rect_filled(b, 4., LIFT.lerp_to_gamma(HONEY, how));
+    let edge = if hot { HONEY } else { COPPER };
+    p.rect_stroke(b, 4., Stroke::new(1.2_f32, edge), egui::StrokeKind::Inside);
+    if how > 0. {
+        let ink = Stroke::new(2.4_f32, INK.gamma_multiply(how));
+        let at = [vec2(-4.5, 0.2), vec2(-1.3, 3.6), vec2(4.8, -3.8)].map(|v| c + v);
+        p.line_segment([at[0], at[1]], ink);
+        p.line_segment([at[1], at[2]], ink);
+    }
+    p.galley(
+        egui::pos2(r.left() + 28., r.center().y - g.size().y / 2.),
+        g,
+        WHITE,
+    );
+    let res = res.on_hover_cursor(egui::CursorIcon::PointingHand);
+    res.changed()
+}
 /// A key as it appears on a keyboard.
 pub(super) fn key(ui: &mut Panel, name: &str) {
     egui::Frame::new()

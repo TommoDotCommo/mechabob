@@ -871,6 +871,7 @@ impl Desk {
                     ring,
                     label,
                     dim: (price && c.cost > s.gold) || aimed == Some(false),
+                    ..Default::default()
                 };
                 if visit || zone == Zone::Hand && !c.minion() {
                     let mut shown = (*c).clone();

@@ -23,6 +23,8 @@ const FILE: &str = "drills.json";
 const WAIT: [i64; 7] = [1, 1, 3, 7, 16, 35, 70];
 /// An answer slower than this was worked out rather than known.
 pub const QUICK: f32 = 12.;
+/// So many good answers in a row, and a question counts as known.
+const KNOWN: usize = 4;
 /// Questions in one sitting.
 pub const ROUND: usize = 10;
 
@@ -207,6 +209,21 @@ pub struct Deck {
     #[serde(skip)]
     path: PathBuf,
 }
+/// How far the player is with one kind of move.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Group {
+    pub name: &'static str,
+    pub new: usize,
+    pub learning: usize,
+    pub known: usize,
+    pub tries: u32,
+    pub good: u32,
+}
+impl Group {
+    pub fn total(&self) -> usize {
+        self.new + self.learning + self.known
+    }
+}
 /// Where a question lives in the recordings.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Question {
@@ -308,6 +325,47 @@ impl Deck {
             .count();
         (due, new)
     }
+    /// Every question by the kind of move it asks for, without the settled ones.
+    pub fn groups(&self, records: &[(String, Tape)]) -> Vec<Group> {
+        const NAMES: [(&str, &str); 8] = [
+            ("BUY", "Buying"),
+            ("SELL", "Selling"),
+            ("PLAY", "Playing cards"),
+            ("ROLL", "Refreshing"),
+            ("LEVEL", "Upgrading"),
+            ("FREEZE", "Freezing"),
+            ("POWER", "Hero Power"),
+            ("PICK", "Choosing an offer"),
+        ];
+        let mut out = NAMES.map(|(_, name)| Group {
+            name,
+            ..Default::default()
+        });
+        for (_, q) in bank(records) {
+            let kind = &records[q.game].1.steps[q.step].action;
+            let Some(g) = NAMES
+                .iter()
+                .position(|(k, _)| k == kind)
+                .map(|i| &mut out[i])
+            else {
+                continue;
+            };
+            match self.cards.get(&q.key) {
+                None => g.new += 1,
+                Some(m) if m.settled => {}
+                Some(m) => {
+                    if m.level >= KNOWN {
+                        g.known += 1
+                    } else {
+                        g.learning += 1
+                    }
+                    g.tries += m.tries;
+                    g.good += m.good;
+                }
+            }
+        }
+        out.into_iter().filter(|g| g.total() > 0).collect()
+    }
     fn due(&self, key: &str, today: i64) -> bool {
         self.cards
             .get(key)
@@ -395,7 +453,7 @@ impl Deck {
     pub fn known(&self) -> usize {
         self.cards
             .values()
-            .filter(|m| m.level >= 4 && !m.settled)
+            .filter(|m| m.level >= KNOWN && !m.settled)
             .count()
     }
 }
@@ -474,6 +532,34 @@ mod tests {
         assert_eq!(kinds, ["SELL", "FREEZE", "END_TURN"]);
         s.choices = vec![card(90, "A"), card(91, "B")];
         assert!(options(&s).iter().all(|m| m.kind == "PICK"));
+    }
+    #[test]
+    fn progress_is_counted_by_kind_of_move() {
+        let records = records(6);
+        let mut deck = Deck::default();
+        let g = deck.groups(&records);
+        let total: usize = g.iter().map(Group::total).sum();
+        assert_eq!(total, bank(&records).len());
+        assert!(g.iter().all(|x| x.new == x.total() && x.tries == 0));
+        let keys: Vec<_> = bank(&records).into_iter().map(|(_, q)| q.key).collect();
+        let seen = |level, settled| Memory {
+            level,
+            settled,
+            tries: 4,
+            good: 3,
+            ..Default::default()
+        };
+        deck.cards.insert(keys[0].clone(), seen(1, false));
+        deck.cards.insert(keys[1].clone(), seen(KNOWN, false));
+        deck.cards.insert(keys[2].clone(), seen(0, true));
+        let g = deck.groups(&records);
+        let sum = |f: fn(&Group) -> usize| g.iter().map(f).sum::<usize>();
+        assert_eq!(sum(|x| x.learning), 1);
+        assert_eq!(sum(|x| x.known), 1);
+        // A question the player took out no longer counts.
+        assert_eq!(sum(Group::total), total - 1);
+        assert_eq!(g.iter().map(|x| x.tries).sum::<u32>(), 8);
+        assert_eq!(g.iter().map(|x| x.good).sum::<u32>(), 6);
     }
     #[test]
     fn order_counts_only_after_a_refresh() {

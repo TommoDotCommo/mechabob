@@ -43,7 +43,7 @@ target/release/mechabob doctor
 | Command | What it does |
 | --- | --- |
 | `history` | The latest 30 matches as JSON |
-| `recover` | Adds complete games from the logs that are missing |
+| `recover` | Adds complete games from the logs that are missing, and copies the logs of finished games |
 | `import [LOGS]` | The same for a chosen log, session folder or Logs folder, and fills in older recordings |
 | `coach` | Grades, reviews and Gold per turn, one JSON line per recording |
 | `insights` | Compares your choices with the advice |
@@ -82,7 +82,7 @@ target/release/mechabob doctor
 | --- | --- |
 | `centre` | Opens the Control Centre |
 | `overlay [LOG]` | Shows the overlay without the tray |
-| `rehearse [LOG [START [TURN]]]` | Plays a recorded game in a window with the overlay on top. Without a log it takes the last game |
+| `rehearse [LOG [START [TURN]]]` | Plays a recorded game in a window with the overlay on top. Without a log it takes the last game, from its copy if the log is gone. `LOG` can be such a copy (`.log.gz`) |
 | `after PID [COMMAND]` | Waits until that process has ended, then runs the command. The updater uses it to restart |
 
 `version` prints the version, and `rehearsal-check [LOGS]` reads whole games the way the rehearsal does, on Linux too. It reports how long the advice took, when the panel was empty and where it differed from the screen.
@@ -156,6 +156,7 @@ Before you publish, unpack the ZIP and run `mechabob.exe version`. The updater d
 | `src/game/` | The practice engine and its computer players |
 | `src/windows.rs`, `src/hud.rs`, `src/guides.rs` | The overlay |
 | `src/rehearsal.rs`, `src/stand_in.rs` | The rehearsal: a recorded log played again, and its window |
+| `src/copies.rs` | Compressed copies of game logs, for rehearsals after Hearthstone deleted its own |
 | `src/centre.rs`, `src/shell.rs`, `src/*_page.rs` | The Control Centre |
 | `src/update.rs`, `src/updating.rs` | The updater and its card in the Control Centre |
 | `src/history.rs`, `src/coach.rs` | Saved games and reviews |

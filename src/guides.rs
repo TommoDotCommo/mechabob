@@ -218,6 +218,8 @@ pub(super) struct Scene<'a> {
     pub pin: Option<&'a Build>,
     /// Pointer in screen pixels, unless it is busy or over a panel.
     pub pointer: Option<POINT>,
+    /// The panels in screen pixels.
+    pub panels: Vec<RECT>,
 }
 #[derive(Default)]
 struct Ask {
@@ -405,14 +407,25 @@ impl Guides {
             return;
         }
         let r = &scene.screen;
-        let key = format!("{:?} {:?}", v.loose, (r.left, r.top, r.right, r.bottom));
+        const H: i32 = 40;
+        let (cx, cy) = table.at(Spot::Clock);
+        let reach = table.reach(Spot::Clock).0;
+        let mid = corner.y + cy as i32;
+        // In a small window the panels reach over the clock.
+        let right = scene
+            .panels
+            .iter()
+            .filter(|p| p.top < mid + px(H) / 2 && p.bottom > mid - px(H) / 2)
+            .map(|p| p.left)
+            .filter(|left| *left > corner.x + table.at(Spot::Bob).0 as i32)
+            .fold(corner.x + (cx - reach) as i32, i32::min)
+            - px(8);
+        let place = (r.left, r.top, r.right, r.bottom, right);
+        let key = format!("{:?} {place:?}", v.loose);
         if self.call.key == key {
             return;
         }
-        let (cx, cy) = table.at(Spot::Clock);
-        let reach = table.reach(Spot::Clock).0;
         let done = v.loose.is_empty();
-        const H: i32 = 40;
         let probe = Surface::new(8, 8);
         let widths: Vec<i32> = v
             .loose
@@ -445,8 +458,8 @@ impl Guides {
             .window
             .shape(&pill, size.cx as usize, size.cy as usize, H);
         let at = POINT {
-            x: corner.x + (cx - reach) as i32 - size.cx - px(8),
-            y: corner.y + cy as i32 - size.cy / 2,
+            x: right - size.cx,
+            y: mid - size.cy / 2,
         };
         self.call.set(key, pill, at, size, false);
     }

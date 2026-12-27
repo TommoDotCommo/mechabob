@@ -6,6 +6,7 @@ pub mod combat;
 pub mod combat_lab;
 pub mod combat_review;
 pub mod compat;
+pub mod copies;
 pub mod cues;
 pub mod data;
 pub mod decision;

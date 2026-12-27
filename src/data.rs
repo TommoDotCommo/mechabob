@@ -479,6 +479,59 @@ pub fn refresh(root: &Path) -> Result<()> {
     store("pool-changes.json", &serde_json::to_vec_pretty(&diff)?)?;
     store("update-report.txt", report.as_bytes())
 }
+/// How the report of a failed update begins.
+const FAILED: &str = "Update failed · using cached files · ";
+/// What the last look for new cards found.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Checked {
+    /// A day such as 2026-12-19.
+    pub day: Option<String>,
+    /// New, removed and changed cards.
+    pub cards: [usize; 3],
+    /// Why the newest check did not work.
+    pub failed: Option<String>,
+}
+impl Checked {
+    pub fn read(root: &Path) -> Self {
+        let report = fs::read_to_string(root.join("update-report.txt")).unwrap_or_default();
+        let diff = fs::read(root.join("pool-changes.json")).ok();
+        let diff: Value = diff
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        Self {
+            day: diff["date"].as_str().map(str::to_owned),
+            cards: [
+                list(&diff["added"]).count(),
+                list(&diff["removed"]).count(),
+                diff["changed"].as_u64().unwrap_or(0) as usize,
+            ],
+            failed: report.strip_prefix(FAILED).map(|e| e.trim().to_owned()),
+        }
+    }
+    /// The last check that worked was today or yesterday.
+    pub fn fresh(&self) -> bool {
+        let now = OffsetDateTime::now_utc().date();
+        let days = [Some(now), now.previous_day()];
+        self.failed.is_none()
+            && self
+                .day
+                .as_ref()
+                .is_some_and(|day| days.iter().flatten().any(|d| *day == d.to_string()))
+    }
+    /// The result in one sentence.
+    pub fn news(&self) -> String {
+        let names = ["new", "removed", "changed"];
+        let parts: Vec<_> = (self.cards.iter().zip(names))
+            .filter(|(n, _)| **n > 0)
+            .map(|(n, name)| format!("{n} {name}"))
+            .collect();
+        if parts.is_empty() {
+            "The last check found no changed cards.".into()
+        } else {
+            format!("Cards in the last check: {}.", parts.join(", "))
+        }
+    }
+}
 pub fn check_updates(root: &Path) {
     if root.join("updates-off").exists() {
         return;
@@ -495,16 +548,35 @@ pub fn check_updates(root: &Path) {
         let _ = crate::setup::check_release(root);
     }
     if !fresh && let Err(err) = refresh(root) {
-        let _ = fs::write(
-            root.join("update-report.txt"),
-            format!("Update failed · using cached files · {err}"),
-        );
+        let _ = fs::write(root.join("update-report.txt"), format!("{FAILED}{err}"));
     }
 }
 
 #[cfg(test)]
 mod winning_tests {
     use super::*;
+    #[test]
+    fn the_last_check_in_plain_words() {
+        let root = std::env::temp_dir().join(format!("mechabob-checked-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        assert_eq!(Checked::read(&root), Checked::default());
+        assert!(!Checked::default().fresh());
+        let today = OffsetDateTime::now_utc().date().to_string();
+        let write = |day: &str, report: &str| {
+            let diff = json!({"added":["A","B"],"removed":[],"changed":3,"date":day});
+            fs::write(root.join("pool-changes.json"), diff.to_string()).unwrap();
+            fs::write(root.join("update-report.txt"), report).unwrap();
+            Checked::read(&root)
+        };
+        let good = write(&today, "Firestone turn stats");
+        assert!(good.fresh());
+        assert_eq!(good.news(), "Cards in the last check: 2 new, 3 changed.");
+        assert!(!write("2026-01-02", "").fresh());
+        let bad = write(&today, &format!("{FAILED}no network\n"));
+        assert!(!bad.fresh());
+        assert_eq!(bad.failed.as_deref(), Some("no network"));
+        fs::remove_dir_all(root).unwrap();
+    }
     #[test]
     fn guides_fall_back_only_to_compatible_pool_and_patch() {
         let mut cat = Catalog::parse(json!(

@@ -53,7 +53,7 @@ impl PassTrial {
             i.map_or_else(|| "right end".into(), |i| format!("replace #{}", i + 1))
         };
         let mut detail = format!(
-            "Keep {price}g ({}) · Pass {}g (ally {})",
+            "Keep {price}g ({}) · Pass {}g (partner {})",
             slot(self.keep_slot),
             price + 1,
             slot(self.pass_slot)

@@ -205,7 +205,14 @@ fn run_app() -> Result<()> {
         #[cfg(windows)]
         "game-worker" | "wait-game" => windows::run(cat, logs, &root)?,
         "rehearse" => {
-            let game = mechabob::rehearsal::find(&logs, args.get(2).map(String::as_str))?;
+            let started = args.get(2).map(String::as_str);
+            let game = mechabob::rehearsal::find(&logs, started).or_else(|e| {
+                // Not for a log that was asked for by name.
+                let copies = mechabob::copies::folder(&root);
+                let found = (args.len() < 2 || logs == data::logs())
+                    .then(|| mechabob::rehearsal::find(&copies, started).ok());
+                found.flatten().ok_or(e)
+            })?;
             let turn = args.get(3).and_then(|t| t.parse().ok()).unwrap_or(0);
             #[cfg(windows)]
             windows::rehearse(cat, game, turn, &root)?;
@@ -591,6 +598,7 @@ fn run_app() -> Result<()> {
         "recover" => {
             let mut db = mechabob::history::History::open(&root)?;
             let count = db.catch_up(&logs, &cat)?;
+            mechabob::copies::keep(&root, &logs)?;
             if db.take_review_request() || mechabob::regression::due(&root) {
                 mechabob::regression::run(&root, &cat, false)?;
             }
